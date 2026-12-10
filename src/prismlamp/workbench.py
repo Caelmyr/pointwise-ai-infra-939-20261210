@@ -9,7 +9,8 @@ from .metering import probe, readings
 from .store import RequestError, change
 
 WRITE = {'ingest': feed.ingest, 'seal': feed.seal, 'book': reference.register, 'box': rig.register,
-         'file-frame': forms.file_frame, 'make': fabricate.manufacture, 'mount': hanging.mount,
+         'file-frame': forms.file_frame, 'file-band-frame': forms.file_band_frame,
+         'make': fabricate.manufacture, 'mount': hanging.mount, 'flip': hanging.flip,
          'remove': hanging.remove, 'observe': readings.collect, 'release': vouchers.release}
 FORM = {'original': feed.original, 'draft': forms.draft, 'compare-frames': forms.compare_frames,
         'compare-books': reference.compare_books, 'layer-filters': lambda db, rows: spectrum.extinction(rows),
@@ -21,6 +22,7 @@ VIEW = {'band': (feed.inventory,1), 'read-band': (feed.explain,1), 'swatch-card'
         'source-cell': (forms.trace_cell,2), 'product': (fabricate.product,1), 'fabricated': (fabricate.shelf,1),
         'leaf': (fabricate.export_info,2), 'lightbox': (rig.lightbox,1), 'on-pedestal': (rig.local_slots,1),
         'mounting': (hanging.inspect,1), 'worklist': (hanging.worklist,1), 'available': (hanging.available,1),
+        'flip-log': (hanging.flip_log,1),
         'reading': (readings.sample,1), 'light-log': (readings.reading_log,1), 'spectrum': (readings.spectrum_log,1),
         'receipt': (vouchers.receipt,1), 'verify': (vouchers.verify,1), 'mounted-receipts': (vouchers.display_record,1),
         'use-book': (catalog.use_book,1), 'provenance': (catalog.verify_source,1), 'inspection': (catalog.inspection_schedule,1)}

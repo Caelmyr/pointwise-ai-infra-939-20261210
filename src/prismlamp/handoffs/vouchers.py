@@ -19,6 +19,7 @@ def proof(rig, measurement, item):
         raise RequestError('a matching installed frame measurement is required')
     payload = {'mount': rig['id'], 'box': rig['box'], 'lamp': rig['lamp'], 'product': item['id'],
                'band_digest': item['digest'], 'reading': measurement['id'],
+               'face': measurement.get('face', 'front'),
                'use': 'gallery' if item['stock'] == 'fused' else 'workshop',
                'actual_light': measurement['light'], 'actual_sheets': measurement['sheets']}
     return dict(payload, evidence=sha256(encode(payload).encode()).hexdigest())
@@ -28,7 +29,8 @@ def release(db, data):
     fields(data, 'id', 'mount', 'reading')
     key, hanger, reading = (label(data[name]) for name in ('id','mount','reading'))
     rig = inspect(db,hanger)
-    expected = proof(rig,sample(db,reading),product(db,rig['product']))
+    measurement = sample(db,reading)
+    expected = proof(rig,measurement,product(db,rig['product']))
     desired = {'id': key, **expected}
     borrowed = db.execute('SELECT id,slip FROM handoffs WHERE id=? OR (hanger=? AND reading=?)',
                           (key,hanger,reading)).fetchall()
@@ -38,6 +40,8 @@ def release(db, data):
         raise RequestError('lightbox receipt or observation was already signed')
     if rig['phase'] != 'lit':
         raise RequestError('frame must be mounted to sign new acceptance')
+    if measurement.get('face','front') != rig['face']:
+        raise RequestError('reading faces the other side of the frame')
     db.execute('INSERT INTO handoffs VALUES(?,?,?,?)', (key,hanger,reading,encode(desired)))
     return desired
 
@@ -47,7 +51,8 @@ def verify(db,key):
     rig = inspect(db,document['mount'])
     comparison = proof(rig,sample(db,document['reading']),product(db,document['product']))
     return {'id': key, 'valid': document == {'id': key, **comparison},
-            'still_mounted': rig['phase'] == 'lit', 'use': document['use']}
+            'still_mounted': rig['phase'] == 'lit', 'use': document['use'],
+            'face': document.get('face', 'front')}
 
 
 def display_record(db, hanger):

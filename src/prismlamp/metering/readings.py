@@ -15,24 +15,31 @@ def sample(db,key):
     return {'id': key, 'hanger': row['hanger'], 'agrees': bool(row['agrees']), **json.loads(row['actual'])}
 
 
-def assess(db, data):
+def assess(db, data, face=None):
     fields(data, 'id', 'mount', 'lamp', 'light', 'sheets')
     key, hanger, lamp = (label(data[name]) for name in ('id','mount','lamp'))
     rig = inspect(db, hanger)
     if rig['lamp'] != lamp:
         raise RequestError('reported lamp does not match this physical station')
+    face = face or rig['face']
     item = product(db, rig['product'])
     pixels = {leaf: read_strip(plate(db,item['id'],leaf)) for leaf in rig['expected_leaves']}
+    if face == 'back':
+        item = {**item, 'rgb_prediction': item['rgb_prediction'][::-1]}
+        pixels = {leaf: tones[::-1] for leaf, tones in pixels.items()}
     trial = evaluate(item, pixels, {'light': data['light'], 'sheets': data['sheets']})
-    return {'id': key, 'hanger': hanger, 'lamp': lamp, **trial}
+    return {'id': key, 'hanger': hanger, 'lamp': lamp, 'face': face, **trial}
 
 
 def collect(db,data):
-    trial = assess(db,data)
-    key = trial.pop('id')
+    fields(data, 'id', 'mount', 'lamp', 'light', 'sheets')
+    key = label(data['id'])
+    previous = db.execute('SELECT actual,hanger FROM readings WHERE id=?', (key,)).fetchone()
+    face = json.loads(previous['actual']).get('face') if previous else None
+    trial = assess(db, data, face=face)
+    trial.pop('id')
     hanger = trial.pop('hanger')
     packed = encode(trial)
-    previous = db.execute('SELECT actual,hanger FROM readings WHERE id=?', (key,)).fetchone()
     if previous is not None:
         if (previous['actual'],previous['hanger']) != (packed,hanger):
             raise RequestError('sample number was used for other observed light')

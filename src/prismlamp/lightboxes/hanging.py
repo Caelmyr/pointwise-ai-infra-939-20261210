@@ -1,8 +1,10 @@
 """Install and remove a registered fabrication at an independently checked lamp."""
-from ..formats import fields, label
+from ..formats import fields, label, lookup
 from ..media import product
 from ..store import RequestError, require
 from .rig import fit, lightbox, nearest
+
+FACES = ('front', 'back')
 
 
 def mount(db, data):
@@ -28,6 +30,37 @@ def mounted(db, name):
     return require(db, 'SELECT * FROM hanging WHERE id=?', (name,), 'mounting')
 
 
+def current_face(db, hanger):
+    row = db.execute('SELECT face FROM flips WHERE hanger=? ORDER BY rowid DESC LIMIT 1', (hanger,)).fetchone()
+    return row['face'] if row else 'front'
+
+
+def flip(db, data):
+    """Register the physical frame turn; resending one operation never toggles back."""
+    fields(data, 'id', 'mount', 'operator', 'face')
+    key, hanger, operator = (label(data[name]) for name in ('id','mount','operator'))
+    face = lookup(data['face'], FACES)
+    work = mounted(db, hanger)
+    desired = {'id': key, 'hanger': hanger, 'operator': operator, 'face': face}
+    previous = db.execute('SELECT * FROM flips WHERE id=?', (key,)).fetchone()
+    if previous is not None:
+        if dict(previous) != desired:
+            raise RequestError('flip number is already used for another turn')
+    else:
+        if work['phase'] != 'lit':
+            raise RequestError('frame must be mounted to turn over')
+        db.execute('INSERT INTO flips VALUES(?,?,?,?)', (key, hanger, operator, face))
+    return {'id': key, 'mount': hanger, 'operator': operator, 'face': face,
+            'current_face': current_face(db, hanger)}
+
+
+def flip_log(db, hanger):
+    work = mounted(db, hanger)
+    rows = db.execute('SELECT id,operator,face FROM flips WHERE hanger=? ORDER BY rowid', (hanger,))
+    return {'mount': hanger, 'phase': work['phase'], 'current_face': current_face(db, hanger),
+            'turns': [dict(row) for row in rows]}
+
+
 def remove(db, data):
     fields(data, 'mount', 'operator')
     work = mounted(db, label(data['mount']))
@@ -40,7 +73,7 @@ def remove(db, data):
 def inspect(db, key):
     work = mounted(db, key)
     item, box = product(db, work['product']), lightbox(db, work['box'])
-    return {**work, 'fixture': fit(box,item), 'lamp': box['lamp'],
+    return {**work, 'face': current_face(db, key), 'fixture': fit(box,item), 'lamp': box['lamp'],
             'expected_leaves': [leaf['leaf'] for leaf in item['leaves']]}
 
 

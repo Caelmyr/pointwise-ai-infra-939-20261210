@@ -33,6 +33,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS on_display ON hanging(product) WHERE phase='li
 CREATE TABLE IF NOT EXISTS readings(
     id TEXT PRIMARY KEY, hanger TEXT REFERENCES hanging(id), actual TEXT NOT NULL, agrees INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS flips(
+    id TEXT PRIMARY KEY, hanger TEXT NOT NULL REFERENCES hanging(id),
+    operator TEXT NOT NULL, face TEXT NOT NULL CHECK(face IN ('front','back'))
+);
 CREATE TABLE IF NOT EXISTS handoffs(
     id TEXT PRIMARY KEY, hanger TEXT REFERENCES hanging(id), reading TEXT REFERENCES readings(id),
     slip TEXT NOT NULL, UNIQUE(hanger,reading)

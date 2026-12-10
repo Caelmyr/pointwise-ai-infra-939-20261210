@@ -2,6 +2,7 @@
 from pathlib import Path
 from random import Random
 from time import perf_counter
+import json
 
 from .bands.plain import decode
 from .formats import number
@@ -29,6 +30,46 @@ def demo(db, examples):
     actual = list('WCMY')
     submit(db,'observe',{'id':'MeterOne','mount':'Lesson','lamp':'L1','light':actual,'sheets':{'light':actual}})
     return submit(db,'release',{'id':'ClassReceipt','mount':'Lesson','reading':'MeterOne'})
+
+
+def gallery(db, examples):
+    """Deliver one fused CF1 slide to the gallery wall, then verify the flipped frame."""
+    folder = Path(examples)
+    raw = (folder / 'interleave.cf').read_bytes()
+    back = json.loads((folder / 'back-face.json').read_text(encoding='utf-8'))
+    for operation, form in [('book',STOCK),('box',WALL),('box',LAB)]:
+        submit(db,operation,form)
+    starts = [(idx, raw[idx:idx+3]) for idx in range(0,len(raw),3)]
+    for offset, piece in reversed(starts):
+        submit(db,'ingest',{'band':'GalleryBand','length':len(raw),'offset':offset,'hex':piece.hex()})
+    submit(db,'seal',{'band':'GalleryBand'})
+    tape = view(db,'read-band',['GalleryBand'])
+    submit(db,'file-band-frame',{'id':'GalleryCard','band':'GalleryBand','pane':STOCK['id'],'stock':'fused'})
+    made = submit(db,'make',{'id':'GallerySlide','card':'GalleryCard'})
+    submit(db,'mount',{'id':'Show','box':'Wall','product':'GallerySlide','operator':'Lin'})
+    front = made['rgb_prediction']
+    submit(db,'observe',{'id':'FrontMeter','mount':'Show','lamp':'L1','light':front,'sheets':{'light':front}})
+    submit(db,'observe',{'id':'FrontTwin','mount':'Show','lamp':'L1','light':front,'sheets':{'light':front}})
+    submit(db,'release',{'id':'GalleryFront','mount':'Show','reading':'FrontMeter'})
+    submit(db,'flip',{'id':'TurnOne','mount':'Show','operator':'Kai','face':'back'})
+    stale = submit(db,'observe',{'id':'FrontAgain','mount':'Show','lamp':'L1','light':front,'sheets':{'light':front}})
+    try:
+        submit(db,'release',{'id':'FrontAsBack','mount':'Show','reading':'FrontTwin'})
+        blocked = 'RELEASED'
+    except RequestError as issue:
+        blocked = str(issue)
+    back_light = back['fixed_light']
+    submit(db,'observe',{'id':'BackMeter','mount':'Show','lamp':'L1','light':back_light,'sheets':{'light':back_light}})
+    submit(db,'release',{'id':'GalleryBack','mount':'Show','reading':'BackMeter'})
+    turn = submit(db,'flip',{'id':'TurnOne','mount':'Show','operator':'Kai','face':'back'})
+    face = view(db,'mounting',['Show'])['face']
+    return {'band':'GalleryBand','format':tape['format'],'card':'GalleryCard','product':'GallerySlide',
+            'combined_light':front,'front_voucher':'GalleryFront','back_voucher':'GalleryBack',
+            'front_voucher_valid':view(db,'verify',['GalleryFront'])['valid'],
+            'back_voucher_valid':view(db,'verify',['GalleryBack'])['valid'],
+            'face_after_flip':face,'front_colors_while_flipped_agree':stale['agrees'],
+            'front_reading_released_as_back':blocked,
+            'flip_resend_kept_back_face':turn['current_face'] == 'back' and face == 'back'}
 
 
 def bench(rounds, width):

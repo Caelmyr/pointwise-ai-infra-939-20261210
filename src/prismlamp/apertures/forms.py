@@ -1,7 +1,7 @@
 """Propose and freeze a maker's hand-entered frame card."""
 import json
 
-from ..bands import inventory, original
+from ..bands import fragments, inventory, original, scan
 from ..filters import book, certify_stock
 from ..formats import fields, label, lookup, number
 from ..store import RequestError, encode, require
@@ -31,13 +31,37 @@ def draft(db, data):
 
 
 def file_frame(db, data):
-    proposal = draft(db, data)
+    return commit_frame(db, draft(db, data))
+
+
+def commit_frame(db, proposal):
     key = proposal['id']
     values = [proposal[name] for name in ('id','band','pane','extent','stock')]
     db.execute('INSERT OR IGNORE INTO forms VALUES(?,?,?,?,?,?)', (*values, encode(proposal['cells'])))
     if frame(db, key) != proposal:
         raise RequestError('frame card already contains another arrangement')
     return proposal
+
+
+def file_band_frame(db, data):
+    """Derive a maker's frame card directly from the sealed original tape."""
+    fields(data, 'id', 'band', 'pane', 'stock')
+    band = label(data['band'])
+    tape = inventory(db, band)
+    if not tape['digest']:
+        raise RequestError('frame requires a sealed scan band')
+    cells = []
+    for cell in scan.decode(fragments(db, band))[1]:
+        if 'witness' in cell:
+            cells.append({'slot': cell['slot'], 'front': cell['front'],
+                          'rear': cell['rear'], 'witness': cell['witness']})
+        else:
+            cells.append({'slot': cell['slot'], 'front': cell['tone'],
+                          'rear': 'W', 'witness': [cell['range']]})
+    extent = max(cell['slot'] for cell in cells) + 1
+    proposal = draft(db, {'id': data['id'], 'band': band, 'pane': data['pane'],
+                          'extent': extent, 'stock': data['stock'], 'cells': cells})
+    return commit_frame(db, proposal)
 
 
 def check_frame(db, key):

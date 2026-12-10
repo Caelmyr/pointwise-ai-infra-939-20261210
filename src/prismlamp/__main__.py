@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 
-from .diagnostics import bench, demo, fuzz
+from .diagnostics import bench, demo, fuzz, gallery
 from .media.fabricate import plate
 from .service import serve
 from .store import ledger
@@ -27,6 +27,8 @@ def command_line():
     export.add_argument('target',type=Path)
     example = commands.add_parser('demo')
     example.add_argument('--examples',default='examples')
+    walk = commands.add_parser('gallery')
+    walk.add_argument('--examples',default='examples')
     performance = commands.add_parser('bench')
     performance.add_argument('--runs',type=int,default=12)
     performance.add_argument('--chunk',type=int,default=7)
@@ -56,6 +58,8 @@ def invoke(args):
             with args.target.open('xb') as output:
                 output.write(image)
             return {'product':args.product,'leaf':args.leaf,'target':str(args.target),'bytes':len(image)}
+        if args.verb == 'gallery':
+            return gallery(db,args.examples)
         return demo(db,args.examples)
 
 

@@ -4,7 +4,7 @@ import re
 
 from ..formats import fields, label, number
 from ..store import RequestError, require
-from .plain import decode
+from . import scan
 
 MAX_BYTES = 32768
 
@@ -78,7 +78,8 @@ def explain(db, band):
     state = inventory(db, band)
     if state['digest'] is None:
         raise RequestError('inspection requires a sealed band')
-    return {'band': band, 'digest': state['digest'], 'cells': decode(fragments(db, band))}
+    fmt, cells = scan.decode(fragments(db, band))
+    return {'band': band, 'digest': state['digest'], 'format': fmt, 'cells': cells}
 
 
 def original(db, data):
