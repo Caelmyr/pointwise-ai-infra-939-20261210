@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:19830:19830"
+    volumes:
+      - slidebooks:/data
+volumes:
+  slidebooks:

@@ -1,0 +1,4 @@
+{
+  "fixed_light": ["R", "B", "G", "W"],
+  "loose_view_near_to_far": [["Y", "M", "C", "W"], ["M", "C", "Y", "W"]]
+}
